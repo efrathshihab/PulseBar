@@ -11,12 +11,16 @@ C#, .NET 10, WPF
 - Velopack: installer + auto-update (GitHub Releases)
 
 ## Features (v1.0)
-- Clicking the tray icon opens a Fluent popup next to the tray, with 4 tabs: Overview, Sound, Clipboard, Settings
+- Clicking the tray icon opens a Fluent popup next to the tray, with 5 tabs: Overview, Sound, Clipboard, Clean, Settings
 - Overview: live CPU, GPU (usage, VRAM, temp), RAM, SSD, CPU temp, network up/down, updated every second
 - Sound: per-app volume/mute (WASAPI audio sessions), output device switch, master volume
 - Clipboard: text + image history, All/Text/Images filter, search, copy/delete, 24h retention,
   a separate panel via the Ctrl+Alt+V global hotkey (Enter = paste, Shift+Enter = copy, Esc = close)
 - Screenshot: Win+Shift+S images are added to history, Screenshots folder watcher, own area-capture hotkey
+- Clean: storage cleaner. Scan (Preview) lists old cache/temp files per section and deletes nothing;
+  Clean selected deletes only the latest scan's items after a confirmation, re-checking each one, with an
+  audit log in %LocalAppData%\PulseBar\logs. "Clean system files (Admin)" runs an elevated, headless
+  PulseBar.exe --clean-system that cleans only hardcoded system folders and reports over a named pipe
 - Settings: System/Light/Dark theme, launch at login, Compact/Balanced mode
 - Taskbar overlay: 2x2 live values (CPU, GPU, RAM, GPU temp) on the taskbar, left of the tray's ^ arrow
   (or right of Widgets with "Overlay position: Left"), colored by threshold, click opens the popup; toggled
@@ -30,7 +34,7 @@ PulseBar/
 │  ├─ App.xaml / App.xaml.cs
 │  ├─ Views/        ← popup, tabs
 │  ├─ ViewModels/   ← ViewModel for each page (CommunityToolkit.Mvvm)
-│  ├─ Services/     ← SystemMonitor, ClipboardManager, AudioController, HotKeyManager, ScreenshotWatcher, UpdateService
+│  ├─ Services/     ← SystemMonitor, ClipboardManager, AudioController, HotKeyManager, ScreenshotWatcher, UpdateService, Cleaner/
 │  ├─ Models/       ← AppState, settings
 │  ├─ Utilities/
 │  └─ Assets/       ← icons, images

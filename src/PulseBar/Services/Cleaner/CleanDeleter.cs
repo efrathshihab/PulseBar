@@ -45,14 +45,14 @@ public sealed class CleanRunResult
 public sealed class CleanDeleter
 {
     private readonly SafetyGuard _guard;
-    private readonly CleanAuditLog _log;
+    private readonly ICleanRecorder _log;
     private readonly IReadOnlySet<string> _running;
     private readonly IReadOnlySet<string> _runningPackages;
     private readonly DateTime _nowUtc;
     private readonly CancellationToken _token;
     private readonly CleanRunResult _result;
 
-    public CleanDeleter(SafetyGuard guard, CleanAuditLog log, IReadOnlySet<string> running,
+    public CleanDeleter(SafetyGuard guard, ICleanRecorder log, IReadOnlySet<string> running,
         IReadOnlySet<string> runningPackages, DateTime nowUtc, CleanRunResult result, CancellationToken token)
     {
         _guard = guard;
@@ -245,9 +245,6 @@ public sealed class CleanDeleter
             }
 
             File.Delete(path);
-            _result.FreedBytes += bytes;
-            _result.DeletedFiles++;
-            _log.Deleted(path, bytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -264,7 +261,14 @@ public sealed class CleanDeleter
             }
 
             Skip(path, SkipReason.InUse, ex.GetType().Name);
+            return;
         }
+
+        // Recorded outside the try: a failing recorder (e.g. a broken pipe) must stop the run,
+        // not be counted as a file in use
+        _result.FreedBytes += bytes;
+        _result.DeletedFiles++;
+        _log.Deleted(path, bytes);
     }
 
     /// <summary>Removes a directory only if it is now empty and still a real directory (not a link).</summary>

@@ -17,6 +17,8 @@ namespace PulseBar.ViewModels;
 public sealed partial class CleanViewModel : ObservableObject, IDisposable
 {
     private readonly CleanerService? _service;
+    private readonly SystemCleanClient? _systemClient;
+    private readonly Action<string>? _notifySystemResult;
     private readonly Dispatcher _dispatcher;
     private CleanScanResult? _scan;
     private CancellationTokenSource? _cts;
@@ -24,9 +26,16 @@ public sealed partial class CleanViewModel : ObservableObject, IDisposable
     private bool _disposed;
 
     /// <param name="service">Null when the cleaner couldn't start: the tab shows "N/A".</param>
-    public CleanViewModel(CleanerService? service, Dispatcher dispatcher)
+    /// <param name="systemClient">Runs the elevated system clean; null disables its button.</param>
+    /// <param name="notifySystemResult">
+    /// Gets a one-line result when a system clean or preview ends (the UAC prompt usually hides the popup).
+    /// </param>
+    public CleanViewModel(CleanerService? service, Dispatcher dispatcher, SystemCleanClient? systemClient = null,
+        Action<string>? notifySystemResult = null)
     {
         _service = service;
+        _systemClient = service is null ? null : systemClient;
+        _notifySystemResult = notifySystemResult;
         _dispatcher = dispatcher;
         RefreshFreeSpace();
     }
@@ -45,6 +54,9 @@ public sealed partial class CleanViewModel : ObservableObject, IDisposable
     public partial bool IsBusy { get; private set; }
 
     public bool IsIdle => !IsBusy;
+
+    /// <summary>The "Clean system files (Admin)" button.</summary>
+    public bool CanCleanSystem => _systemClient is not null && !IsBusy;
 
     [ObservableProperty]
     public partial bool IsCleaning { get; private set; }
@@ -105,7 +117,15 @@ public sealed partial class CleanViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(OpenLogCommand))]
     public partial string? LogPath { get; private set; }
 
-    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanClean));
+    /// <summary>The biggest items of the last system clean or preview.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<CleanItemRow> ResultItems { get; private set; } = [];
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanClean));
+        OnPropertyChanged(nameof(CanCleanSystem));
+    }
 
     partial void OnSelectedBytesChanged(ulong value) => OnPropertyChanged(nameof(SelectedBytesText));
 
@@ -223,6 +243,86 @@ public sealed partial class CleanViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Runs the system clean (or its preview) in an elevated process after the UAC prompt. The page
+    /// asks for confirmation first. Declining UAC is not an error: the user-level clean still works.
+    /// The user-level scan is kept.
+    /// </summary>
+    public async Task RunSystemCleanAsync(bool dryRun)
+    {
+        if (_systemClient is null || IsBusy)
+        {
+            return;
+        }
+
+        HasResult = false;
+        ErrorText = "";
+        IsProgressIndeterminate = true;
+        StatusText = "Waiting for administrator access…";
+        var cts = Begin();
+        var progress = new Progress<string>(text => StatusText = text);
+        string? status = null;
+        string? notification = null;
+
+        try
+        {
+            var task = _systemClient.RunAsync(dryRun, progress, cts.Token);
+            _running = task;
+            var result = await task;
+            notification = SystemResultNotification(result);
+            switch (result.Outcome)
+            {
+                case SystemCleanOutcome.UacDeclined:
+                    status = SystemCleanClient.UacDeclinedMessage;
+                    break;
+
+                case SystemCleanOutcome.Failed when result.Items == 0 && result.SkipCounts.Count == 0:
+                    ErrorText = $"System clean: {result.Message}";
+                    break;
+
+                default:
+                    ShowSystemResult(result);
+                    status = StatusText;
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"System clean failed: {ex.Message}";
+            notification = ErrorText;
+            Log.Info($"Cleaner: system clean failed | {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            End(cts);
+            StatusText = status ?? (_scan is { } scan ? $"Scanned at {scan.ScannedAtUtc.ToLocalTime():t}. Nothing was deleted." : "");
+        }
+
+        if (notification is not null && !_disposed)
+        {
+            _notifySystemResult?.Invoke(notification);
+        }
+    }
+
+    /// <summary>e.g. "System clean: 1.2 GB freed, 340 files".</summary>
+    public static string SystemResultNotification(SystemCleanResult result)
+    {
+        string files = CleanSectionViewModel.Plural(result.Items, "file");
+        string size = ByteFormatter.Format(result.Bytes);
+        return (result.Outcome, result.DryRun) switch
+        {
+            (SystemCleanOutcome.UacDeclined, _) => SystemCleanClient.UacDeclinedMessage,
+            (SystemCleanOutcome.Completed, true) => $"System files preview: {size} in {files} (nothing deleted)",
+            (SystemCleanOutcome.Completed, false) => $"System clean: {size} freed, {files}",
+            (SystemCleanOutcome.Cancelled, true) => "System files preview cancelled",
+            (SystemCleanOutcome.Cancelled, false) => $"System clean cancelled: {size} freed, {files}",
+            (_, true) => $"System files preview failed: {result.Message}",
+            _ => result.Items > 0
+                ? $"System clean stopped early: {size} freed, {files}. {result.Message}"
+                : $"System clean failed: {result.Message}",
+        };
+    }
+
     [RelayCommand(CanExecute = nameof(IsBusy))]
     private void Cancel()
     {
@@ -310,23 +410,56 @@ public sealed partial class CleanViewModel : ObservableObject, IDisposable
         UpdateSelection();
     }
 
+    private void ShowSystemResult(SystemCleanResult result)
+    {
+        string state = result.Outcome switch
+        {
+            SystemCleanOutcome.Cancelled => "Cancelled. ",
+            SystemCleanOutcome.Failed => "Stopped early. ",
+            _ => "",
+        };
+        ResultTitle = result.DryRun
+            ? $"{state}System files preview: {ByteFormatter.Format(result.Bytes)} in {CleanSectionViewModel.Plural(result.Items, "file")}"
+            : $"{state}System files: freed {ByteFormatter.Format(result.Bytes)} across {CleanSectionViewModel.Plural(result.Items, "file")}";
+
+        ResultFreeSpaceText = result.DryRun
+            ? "Nothing was deleted."
+            : result.FreeBytesBefore is { } before && result.FreeBytesAfter is { } after
+                ? FreeSpaceChange(before, after)
+                : "Free space: N/A";
+
+        string skipped = CleanSectionViewModel.SkipText(result.SkipCounts, "Skipped");
+        if (result.Outcome == SystemCleanOutcome.Failed)
+        {
+            skipped = $"{result.Message} {skipped}".Trim();
+        }
+
+        ResultSkippedText = skipped.Length > 0 ? skipped : "Nothing was skipped.";
+        ResultItems = result.TopItems
+            .Select(i => new CleanItemRow(System.IO.Path.GetFileName(i.Path.TrimEnd('\\')), i.Path, ByteFormatter.Format(i.Bytes)))
+            .ToList();
+        LogPath = result.LogPath;
+        StatusText = result.DryRun ? "System files preview complete." : "System clean complete.";
+        HasResult = true;
+    }
+
+    private static string FreeSpaceChange(ulong before, ulong after)
+    {
+        long delta = (long)after - (long)before;
+        string sign = delta >= 0 ? "+" : "−";
+        return $"Free space: {ByteFormatter.Format(before)} → {ByteFormatter.Format(after)} ({sign}{ByteFormatter.Format((ulong)Math.Abs(delta))})";
+    }
+
     private void ShowResult(CleanRunResult result)
     {
         int items = result.CleanedItems + result.PartlyCleanedItems;
         ResultTitle = $"{(result.Cancelled ? "Cancelled. " : "")}Freed {ByteFormatter.Format(result.FreedBytes)} " +
                       $"across {CleanSectionViewModel.Plural(items, "item")} ({CleanSectionViewModel.Plural(result.DeletedFiles, "file")})";
 
-        if (result.FreeBytesBefore is { } before && result.FreeBytesAfter is { } after)
-        {
-            long delta = (long)after - (long)before;
-            string sign = delta >= 0 ? "+" : "−";
-            ResultFreeSpaceText = $"Free space: {ByteFormatter.Format(before)} → {ByteFormatter.Format(after)} " +
-                                  $"({sign}{ByteFormatter.Format((ulong)Math.Abs(delta))})";
-        }
-        else
-        {
-            ResultFreeSpaceText = "Free space: N/A";
-        }
+        ResultFreeSpaceText = result.FreeBytesBefore is { } before && result.FreeBytesAfter is { } after
+            ? FreeSpaceChange(before, after)
+            : "Free space: N/A";
+        ResultItems = [];
 
         string skipped = CleanSectionViewModel.SkipText(result.SkipCounts, "Skipped");
         if (result.PartlyCleanedItems > 0)

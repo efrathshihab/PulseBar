@@ -9,7 +9,7 @@ namespace PulseBar.Services.Cleaner;
 /// One clean's audit log: %LOCALAPPDATA%\PulseBar\logs\clean-YYYYMMDD-HHmmss.log. Every deleted path
 /// with its size, and every skip with its reason. Used by one thread at a time (the clean thread).
 /// </summary>
-public sealed class CleanAuditLog : IDisposable
+public sealed class CleanAuditLog : ICleanRecorder, IDisposable
 {
     private readonly StreamWriter _writer;
     private int _sinceFlush;

@@ -63,6 +63,17 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Log.Error("Unhandled exception", args.ExceptionObject as Exception);
 
+        // Elevated system clean: headless, before the single-instance mutex, settings, tray or any window.
+        // Only --dry-run and a pipe GUID are accepted; anything else exits without doing anything.
+        if (SystemCleanArgs.IsInvocation(e.Args))
+        {
+            Log.Info($"System clean process started (PID {Environment.ProcessId})");
+            int code = SystemCleanRunner.RunFromCommandLine(e.Args, Log.Info);
+            Log.Info($"System clean process finished with {code}");
+            Shutdown(code);
+            return;
+        }
+
         // "With admin" launch at login: the helper running as admin after UAC only creates/deletes the task and exits
         if (StartupManager.IsHelperInvocation(e.Args))
         {
@@ -159,7 +170,18 @@ public partial class App : Application
 
         // The popup is created once; after that only Hide/Show
         // Storage cleaner: nothing runs until the user presses Scan; a null service makes the tab show N/A
-        _cleanViewModel = new CleanViewModel(CleanerService.CreateForCurrentUser(), Dispatcher);
+        var cleaner = CleanerService.CreateForCurrentUser();
+        var systemCleaner = cleaner is null
+            ? null
+            : new SystemCleanClient(AppPaths.ExePath, Path.Combine(cleaner.Paths.PulseBarData, "logs"));
+        // The UAC prompt hides the popup, so the system clean's result also comes as a tray notification
+        _cleanViewModel = new CleanViewModel(cleaner, Dispatcher, systemCleaner, message =>
+        {
+            if (!AppState.Current.IsPopupVisible)
+            {
+                Notify(message, H.NotifyIcon.Core.NotificationIcon.Info);
+            }
+        });
 
         _popup = new PopupWindow(_overviewViewModel, _soundViewModel, _clipboardViewModel, _cleanViewModel, _settingsViewModel);
         _theme.Register(_popup);

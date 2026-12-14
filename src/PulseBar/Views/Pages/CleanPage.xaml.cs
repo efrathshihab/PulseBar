@@ -22,6 +22,44 @@ public partial class CleanPage : UserControl
         };
     }
 
+    /// <summary>System files: Clean, Preview only (still needs admin to read them) or Cancel (default).</summary>
+    private async void CleanSystem_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (DataContext is not CleanViewModel { CanCleanSystem: true } vm ||
+                Window.GetWindow(this) is not { } window ||
+                ContentDialogHost.GetForWindow(window) is not { } host)
+            {
+                return;
+            }
+
+            var dialog = new ContentDialog(host)
+            {
+                Title = "Clean system files?",
+                Content = "Windows will ask for administrator access. Then files older than 7 days are deleted from " +
+                          "Windows Temp, system error reports and crash dumps (Minidump, LiveKernelReports). " +
+                          "MEMORY.DMP and user folders are never touched. This can't be undone. " +
+                          "Preview only lists what would be deleted.",
+                PrimaryButtonText = "Clean",
+                SecondaryButtonText = "Preview only",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+                DialogMaxWidth = 320,
+            };
+
+            var choice = await dialog.ShowAsync();
+            if (choice is ContentDialogResult.Primary or ContentDialogResult.Secondary)
+            {
+                await vm.RunSystemCleanAsync(dryRun: choice == ContentDialogResult.Secondary);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Cleaner: system clean click failed", ex);
+        }
+    }
+
     /// <summary>Asks before deleting; the default button is Cancel.</summary>
     private async void CleanSelected_Click(object sender, RoutedEventArgs e)
     {

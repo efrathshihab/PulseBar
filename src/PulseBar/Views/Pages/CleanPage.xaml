@@ -89,6 +89,14 @@
                            ToolTip="Deletes the checked sections of the latest scan, after you confirm" />
             </Grid>
 
+            <ui:Button Content="Clean system files (Admin)"
+                       Icon="{ui:SymbolIcon Shield24}"
+                       Margin="0,4,0,4"
+                       HorizontalAlignment="Stretch"
+                       IsEnabled="{Binding CanCleanSystem}"
+                       Click="CleanSystem_Click"
+                       ToolTip="Windows temp, system error reports and crash dumps older than 7 days. Asks for administrator access." />
+
             <TextBlock Style="{StaticResource Note}"
                        Margin="2,2,2,6"
                        Visibility="{Binding HasScan, Converter={StaticResource BoolToVisibility}}">
@@ -133,6 +141,27 @@
                                Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                     <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="{Binding ResultFreeSpaceText}" />
                     <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding ResultSkippedText}" />
+                    <ItemsControl Margin="0,4,0,0" ItemsSource="{Binding ResultItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:CleanItemRow}">
+                                <Grid Margin="0,1" ToolTip="{Binding Path}" Background="Transparent">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}"
+                                               FontSize="11"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Grid.Column="1"
+                                               Margin="8,0,0,0"
+                                               Text="{Binding SizeText}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <TextBlock Margin="0,4,0,0" FontSize="12">
                         <Hyperlink Command="{Binding OpenLogCommand}"
                                    ToolTip="{Binding LogPath}"
@@ -253,7 +282,14 @@
                         • Passwords, cookies, history, bookmarks, sign-ins, settings and keys<LineBreak />
                         • Cloud-only (OneDrive) files, links and junctions (never followed)<LineBreak />
                         • Anything outside the cleaner's fixed list of cache folders<LineBreak />
-                        • Windows and Program Files
+                        • Windows and Program Files (except the admin clean below)
+                    </TextBlock>
+                    <TextBlock FontSize="11" FontWeight="SemiBold" Text="Clean system files (Admin)"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,8">
+                        After the Windows administrator prompt, deletes only files older than 7 days in Windows Temp,
+                        system error reports (ProgramData WER) and crash dumps (Minidump, LiveKernelReports).
+                        It never touches any user's folders, and never deletes MEMORY.DMP.
                     </TextBlock>
                     <TextBlock Style="{StaticResource Note}" Margin="0">
                         Every item is checked again right before it is deleted; anything in doubt is skipped.
