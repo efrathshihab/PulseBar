@@ -39,6 +39,9 @@ public sealed class CleanerService
     private readonly Func<IReadOnlySet<string>> _runningPackagesSnapshot;
     private readonly Func<DateTime> _utcNow;
     private readonly Action<string> _log;
+    private readonly IRecycleBin? _recycleBin;
+
+    public const string RecycleBinSectionId = "recycle-bin";
     private readonly string _auditLogDirectory;
     private readonly Lock _gate = new();
     private CleanScanResult? _latestScan;
@@ -53,10 +56,14 @@ public sealed class CleanerService
     /// <param name="log">Where summary lines go (default: PulseBar's log; tests pass a no-op).</param>
     /// <param name="runningPackagesSnapshot">Package families of running Store apps (tests pass a fixed set).</param>
     /// <param name="auditLogDirectory">Where clean-*.log goes (default: %LOCALAPPDATA%\PulseBar\logs of these paths).</param>
+    /// <param name="recycleBin">
+    /// The Recycle Bin, or null for no Recycle Bin section (the default, so tests never touch the real one).
+    /// </param>
     public CleanerService(CleanerPaths paths, Func<IReadOnlySet<string>>? runningSnapshot = null,
         Func<DateTime>? utcNow = null, Action<string>? log = null, Func<IReadOnlySet<string>>? runningPackagesSnapshot = null,
-        string? auditLogDirectory = null)
+        string? auditLogDirectory = null, IRecycleBin? recycleBin = null)
     {
+        _recycleBin = recycleBin;
         _auditLogDirectory = auditLogDirectory ?? Path.Combine(paths.PulseBarData, "logs");
         _paths = paths;
         _runningSnapshot = runningSnapshot ?? RunningApps.Snapshot;
@@ -70,7 +77,7 @@ public sealed class CleanerService
     {
         try
         {
-            return new CleanerService(CleanerPaths.FromEnvironment());
+            return new CleanerService(CleanerPaths.FromEnvironment(), recycleBin: new ShellRecycleBin());
         }
         catch (Exception ex)
         {
@@ -234,6 +241,20 @@ public sealed class CleanerService
             }
         }
 
+        // The Recycle Bin goes last, as a whole, and only if nothing was cancelled
+        if (sections.FirstOrDefault(s => s.RecycleBin is not null) is { RecycleBin: { } seen } && _recycleBin is not null)
+        {
+            if (result.Cancelled || token.IsCancellationRequested)
+            {
+                result.Cancelled = true;
+            }
+            else
+            {
+                progress?.Report(new CleanProgress("Emptying the Recycle Bin", candidates.Count, candidates.Count));
+                EmptyRecycleBin(_recycleBin, seen, log, result);
+            }
+        }
+
         result.FreeBytesAfter = GetSystemDriveFreeBytes();
         string skips = string.Join(", ", result.SkipCounts.Select(kv => $"{kv.Key} {kv.Value}"));
         log.Line($"{(result.Cancelled ? "Cancelled" : "Finished")}: freed {result.FreedBytes} bytes, {result.DeletedFiles} files; " +
@@ -244,6 +265,70 @@ public sealed class CleanerService
         _log($"Cleaner: {(result.Cancelled ? "cancelled" : "finished")}, freed {ByteFormatter.Format(result.FreedBytes)} " +
              $"in {result.DeletedFiles} files; log {log.FilePath}");
         return result;
+    }
+
+    private static CleanSection ScanRecycleBin(IRecycleBin bin)
+    {
+        var info = bin.Query();
+        var section = new CleanSection
+        {
+            Id = RecycleBinSectionId,
+            Title = "Recycle Bin",
+            IsOptional = true,
+            RecycleBin = info ?? new RecycleBinInfo(0, 0),
+        };
+
+        if (info is null)
+        {
+            section.Notes.Add("N/A: Windows couldn't report the Recycle Bin size");
+        }
+        else if (info.Items > 0 || info.Bytes > 0)
+        {
+            section.Notes.Add("Emptied as a whole on all drives; deleted files can't be restored afterwards.");
+            section.Notes.Add("Skipped if anything is added to the Recycle Bin after the scan.");
+        }
+
+        return section;
+    }
+
+    /// <summary>
+    /// Empties the Recycle Bin through the shell, but only if it holds no more than the scan showed:
+    /// anything deleted since then hasn't been seen by the user, so the whole bin is kept.
+    /// </summary>
+    private static void EmptyRecycleBin(IRecycleBin bin, RecycleBinInfo seen, CleanAuditLog log, CleanRunResult result)
+    {
+        const string label = "Recycle Bin";
+        var now = bin.Query();
+        if (now is null)
+        {
+            result.AddSkip(SkipReason.Inaccessible);
+            log.Skipped(label, SkipReason.Inaccessible, "size unavailable");
+            return;
+        }
+
+        if (now.Items == 0 && now.Bytes == 0)
+        {
+            log.Line("Recycle Bin: already empty");
+            return;
+        }
+
+        if (now.Items > seen.Items || now.Bytes > seen.Bytes)
+        {
+            result.AddSkip(SkipReason.TooRecent);
+            log.Skipped(label, SkipReason.TooRecent, $"changed since the scan ({now.Items} items, {now.Bytes} bytes now)");
+            return;
+        }
+
+        if (bin.Empty() is { } error)
+        {
+            result.AddSkip(SkipReason.Inaccessible);
+            log.Skipped(label, SkipReason.Inaccessible, error);
+            return;
+        }
+
+        result.FreedBytes += now.Bytes;
+        result.CleanedItems += (int)Math.Min(now.Items, int.MaxValue);
+        log.Line($"EMPTIED\t{now.Bytes}\tRecycle Bin ({now.Items} items)");
     }
 
     /// <summary>Scans the system targets (used by the elevated process in Phase 3). Deletes nothing.</summary>
@@ -305,6 +390,12 @@ public sealed class CleanerService
             }
 
             step++;
+        }
+
+        if (scope == CleanScope.User && _recycleBin is not null)
+        {
+            token.ThrowIfCancellationRequested();
+            sections.Add(ScanRecycleBin(_recycleBin));
         }
 
         RemoveOverlaps(sections);

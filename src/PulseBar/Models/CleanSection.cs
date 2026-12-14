@@ -47,6 +47,9 @@ public sealed record CleanSkip(string Path, SkipReason Reason, string? Detail = 
 /// <summary>
 /// A group of candidates shown as one checkbox in the Clean tab (NexaBar's CleanSection).
 /// </summary>
+/// <summary>What Windows reports for the current user's Recycle Bin on all drives.</summary>
+public sealed record RecycleBinInfo(ulong Bytes, long Items);
+
 public sealed class CleanSection
 {
     /// <summary>Most skip records kept per section; counts are always exact.</summary>
@@ -75,10 +78,21 @@ public sealed class CleanSection
 
     public IReadOnlyDictionary<SkipReason, int> SkipCounts => _skipCounts;
 
+    /// <summary>
+    /// Set only for the Recycle Bin section, which has no file candidates: it is emptied as a whole
+    /// through the shell, and only if it hasn't grown since this scan.
+    /// </summary>
+    public RecycleBinInfo? RecycleBin { get; init; }
+
     public ulong TotalBytes
     {
         get
         {
+            if (RecycleBin is { } bin)
+            {
+                return bin.Bytes;
+            }
+
             ulong total = 0;
             foreach (var candidate in Candidates)
             {
@@ -89,7 +103,7 @@ public sealed class CleanSection
         }
     }
 
-    public int ItemCount => Candidates.Count;
+    public int ItemCount => RecycleBin is { } bin ? (int)Math.Min(bin.Items, int.MaxValue) : Candidates.Count;
 
     public void AddSkip(string path, SkipReason reason, string? detail = null)
     {

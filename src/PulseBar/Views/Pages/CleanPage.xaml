@@ -52,9 +52,10 @@
         <StackPanel>
             <!-- ================= Header ================= -->
             <Grid Margin="2,6,0,8">
+                <!-- The title always shows; a long free-space text is trimmed (full text in the tooltip) -->
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Storage cleaner"
                            FontSize="14"
@@ -62,8 +63,12 @@
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                 <TextBlock Grid.Column="1"
+                           Margin="12,0,0,0"
                            Text="{Binding FreeSpaceText}"
+                           ToolTip="{Binding FreeSpaceText}"
                            FontSize="12"
+                           TextAlignment="Right"
+                           TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             </Grid>
@@ -273,7 +278,8 @@
                         • App caches (Electron and Store apps), only while the app is closed<LineBreak />
                         • GPU shader caches not used in the last 24 hours<LineBreak />
                         • Developer caches (npm, Yarn, pip, NuGet, Cargo, Go, Gradle…) and old VS Code / Cursor extensions replaced by a newer version<LineBreak />
-                        • Unfinished downloads (.crdownload, .part) older than a day
+                        • Unfinished downloads (.crdownload, .part) older than a day<LineBreak />
+                        • Optional, off by default: the Recycle Bin (emptied through Windows, and kept if anything was added after the scan), web app offline data, the browser's on-device AI model
                     </TextBlock>
                     <TextBlock FontSize="11" FontWeight="SemiBold" Text="Never touched"
                                Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
