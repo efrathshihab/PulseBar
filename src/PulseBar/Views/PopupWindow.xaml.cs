@@ -22,13 +22,15 @@ public partial class PopupWindow : FluentWindow
     private long _lastHiddenAt;
     private bool _allowClose;
 
-    public PopupWindow(OverviewViewModel overview, SoundViewModel sound, ClipboardViewModel clipboard, SettingsViewModel settings)
+    public PopupWindow(OverviewViewModel overview, SoundViewModel sound, ClipboardViewModel clipboard,
+        CleanViewModel clean, SettingsViewModel settings)
     {
         InitializeComponent();
         UpdateBanner.DataContext = settings.Updates;
         OverviewTab.DataContext = overview;
         SoundTab.DataContext = sound;
         ClipboardTab.DataContext = clipboard;
+        CleanTab.DataContext = clean;
         SettingsTab.DataContext = settings;
 
         if (BuildInfo.DevLabel is { } dev)
@@ -41,7 +43,7 @@ public partial class PopupWindow : FluentWindow
         Tabs.SizeChanged += (_, _) => SpreadTabs();
     }
 
-    /// <summary>Spreads the 4 tabs evenly across the full width.</summary>
+    /// <summary>Spreads the tabs evenly across the full width.</summary>
     private void SpreadTabs()
     {
         int count = Tabs.Items.Count;

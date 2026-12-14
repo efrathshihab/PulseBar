@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using H.NotifyIcon;
 using PulseBar.Models;
 using PulseBar.Services;
+using PulseBar.Services.Cleaner;
 using PulseBar.Utilities;
 using PulseBar.ViewModels;
 using PulseBar.Views;
@@ -32,6 +33,7 @@ public partial class App : Application
     private SoundViewModel? _soundViewModel;
     private ClipboardManager? _clipboardManager;
     private ClipboardViewModel? _clipboardViewModel;
+    private CleanViewModel? _cleanViewModel;
     private ClipboardPanel? _clipboardPanel;
     private HotKeyManager? _hotKeys;
     private HotKeyBindings? _hotKeyBindings;
@@ -156,7 +158,10 @@ public partial class App : Application
             message => Notify(message, H.NotifyIcon.Core.NotificationIcon.Warning));
 
         // The popup is created once; after that only Hide/Show
-        _popup = new PopupWindow(_overviewViewModel, _soundViewModel, _clipboardViewModel, _settingsViewModel);
+        // Storage cleaner: nothing runs until the user presses Scan; a null service makes the tab show N/A
+        _cleanViewModel = new CleanViewModel(CleanerService.CreateForCurrentUser(), Dispatcher);
+
+        _popup = new PopupWindow(_overviewViewModel, _soundViewModel, _clipboardViewModel, _cleanViewModel, _settingsViewModel);
         _theme.Register(_popup);
 
         // The hotkey clipboard panel: the same ClipboardViewModel; also created only once
@@ -521,6 +526,7 @@ public partial class App : Application
         RunStep("ClipboardViewModel", () => _clipboardViewModel?.Dispose());
         RunStep("ScreenshotWatcher", () => _screenshotWatcher?.Dispose());
         RunStep("ClipboardManager", () => _clipboardManager?.Dispose()); // listener, worker (2 seconds), final save
+        RunStep("CleanViewModel", () => _cleanViewModel?.Dispose()); // stops a running clean between files (2 seconds)
         RunStep("Popup", () => _popup?.CloseForShutdown());
         RunStep("TrayIcon", () => _trayIcon?.Dispose());
         RunStep("SettingsStore", () => _settingsStore?.Dispose()); // writes any pending save

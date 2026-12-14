@@ -111,6 +111,15 @@
                 <TabItem>
                     <TabItem.Header>
                         <StackPanel HorizontalAlignment="Center">
+                            <ui:SymbolIcon Symbol="Broom24" HorizontalAlignment="Center" Margin="0,0,0,2" />
+                            <TextBlock Text="Clean" FontSize="12" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </TabItem.Header>
+                    <pages:CleanPage x:Name="CleanTab" />
+                </TabItem>
+                <TabItem>
+                    <TabItem.Header>
+                        <StackPanel HorizontalAlignment="Center">
                             <ui:SymbolIcon Symbol="Settings24" HorizontalAlignment="Center" Margin="0,0,0,2" />
                             <TextBlock Text="Settings" FontSize="12" HorizontalAlignment="Center" />
                         </StackPanel>

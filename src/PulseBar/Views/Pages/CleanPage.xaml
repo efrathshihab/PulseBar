@@ -1,0 +1,266 @@
+<UserControl x:Class="PulseBar.Views.Pages.CleanPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:PulseBar.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:CleanViewModel}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="Margin" Value="2,14,0,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+
+        <!-- Small wrapped text; hidden when empty -->
+        <Style x:Key="Note" TargetType="TextBlock">
+            <Setter Property="Margin" Value="2,2,2,4" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style TargetType="ui:CardExpander" BasedOn="{StaticResource {x:Type ui:CardExpander}}">
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Padding" Value="12,8" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Margin="0,4,0,0"
+                  Padding="4,0,8,8">
+        <StackPanel>
+            <!-- ================= Header ================= -->
+            <Grid Margin="2,6,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Storage cleaner"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding FreeSpaceText}"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </Grid>
+
+            <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:Button Content="Scan (Preview)"
+                           Icon="{ui:SymbolIcon Search24}"
+                           HorizontalAlignment="Stretch"
+                           Command="{Binding ScanCommand}"
+                           ToolTip="Lists what can be cleaned. Deletes nothing." />
+                <ui:Button Grid.Column="2"
+                           Content="Clean selected"
+                           Icon="{ui:SymbolIcon Broom24}"
+                           Appearance="Primary"
+                           HorizontalAlignment="Stretch"
+                           IsEnabled="{Binding CanClean}"
+                           Click="CleanSelected_Click"
+                           ToolTip="Deletes the checked sections of the latest scan, after you confirm" />
+            </Grid>
+
+            <TextBlock Style="{StaticResource Note}"
+                       Margin="2,2,2,6"
+                       Visibility="{Binding HasScan, Converter={StaticResource BoolToVisibility}}">
+                <Run Text="Selected: " /><Run Text="{Binding SelectedBytesText, Mode=OneWay}" /><Run Text=" in " /><Run Text="{Binding SelectedItems, Mode=OneWay, StringFormat=N0}" /><Run Text=" items" />
+            </TextBlock>
+
+            <!-- ================= Progress ================= -->
+            <Border Style="{StaticResource Card}"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding StatusText}"
+                               FontSize="12"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <ProgressBar Margin="0,8,0,8"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding ProgressValue, Mode=OneWay}"
+                                 IsIndeterminate="{Binding IsProgressIndeterminate}" />
+                    <ui:Button Content="Cancel"
+                               HorizontalAlignment="Right"
+                               Command="{Binding CancelCommand}" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Note}"
+                       Text="{Binding StatusText}"
+                       Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}" />
+
+            <TextBlock Style="{StaticResource Note}"
+                       Text="{Binding ErrorText}"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+
+            <!-- ================= Result of the last clean ================= -->
+            <Border Style="{StaticResource Card}"
+                    Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding ResultTitle}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="{Binding ResultFreeSpaceText}" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding ResultSkippedText}" />
+                    <TextBlock Margin="0,4,0,0" FontSize="12">
+                        <Hyperlink Command="{Binding OpenLogCommand}"
+                                   ToolTip="{Binding LogPath}"
+                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                   TextDecorations="None">Open log</Hyperlink>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+
+            <!-- ================= Scan preview ================= -->
+            <TextBlock Style="{StaticResource Note}"
+                       Text="{Binding ScanSummaryText}"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+
+            <TextBlock Style="{StaticResource Note}"
+                       Text="{Binding WarningsText}"
+                       Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+
+            <ItemsControl ItemsSource="{Binding Sections}"
+                          IsEnabled="{Binding IsIdle}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:CleanSectionViewModel}">
+                        <ui:CardExpander IsExpanded="False">
+                            <ui:CardExpander.Header>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox MinWidth="0"
+                                              Margin="0,0,6,0"
+                                              VerticalAlignment="Center"
+                                              IsChecked="{Binding IsSelected}"
+                                              IsEnabled="{Binding HasItems}"
+                                              AutomationProperties.Name="{Binding Title}" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock Text="Optional"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                   Visibility="{Binding IsOptional, Converter={StaticResource BoolToVisibility}}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SizeText}"
+                                                   FontSize="12"
+                                                   HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock Text="{Binding CountText}"
+                                                   FontSize="10"
+                                                   HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </ui:CardExpander.Header>
+
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Note}" Text="{Binding NotesText}" />
+                                <ItemsControl ItemsSource="{Binding TopItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:CleanItemRow}">
+                                            <Grid Margin="0,1" ToolTip="{Binding Path}" Background="Transparent">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontSize="11"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                <TextBlock Grid.Column="1"
+                                                           Margin="8,0,0,0"
+                                                           Text="{Binding SizeText}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding MoreText}" />
+                                <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding SkippedText}" />
+                            </StackPanel>
+                        </ui:CardExpander>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- ================= What gets cleaned ================= -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="About" />
+            <ui:CardExpander Icon="{ui:SymbolIcon ShieldCheckmark24}" IsExpanded="False">
+                <ui:CardExpander.Header>
+                    <TextBlock Text="What gets cleaned &amp; protected"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                </ui:CardExpander.Header>
+                <StackPanel>
+                    <TextBlock FontSize="11" FontWeight="SemiBold" Text="Cleaned: old, unused cache files only"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,8">
+                        • Temp files older than 24 hours<LineBreak />
+                        • Crash dumps and error reports<LineBreak />
+                        • Browser caches (Chrome, Edge, Brave, Vivaldi, Opera, Firefox), only while the browser is closed<LineBreak />
+                        • App caches (Electron and Store apps), only while the app is closed<LineBreak />
+                        • GPU shader caches not used in the last 24 hours<LineBreak />
+                        • Developer caches (npm, Yarn, pip, NuGet, Cargo, Go, Gradle…) and old VS Code / Cursor extensions replaced by a newer version<LineBreak />
+                        • Unfinished downloads (.crdownload, .part) older than a day
+                    </TextBlock>
+                    <TextBlock FontSize="11" FontWeight="SemiBold" Text="Never touched"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,8">
+                        • Documents, Desktop, Pictures, Videos, Music, OneDrive and your downloaded files<LineBreak />
+                        • Passwords, cookies, history, bookmarks, sign-ins, settings and keys<LineBreak />
+                        • Cloud-only (OneDrive) files, links and junctions (never followed)<LineBreak />
+                        • Anything outside the cleaner's fixed list of cache folders<LineBreak />
+                        • Windows and Program Files
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource Note}" Margin="0">
+                        Every item is checked again right before it is deleted; anything in doubt is skipped.
+                        Deleted files don't go to the Recycle Bin. Each clean writes a log to %LOCALAPPDATA%\PulseBar\logs.
+                    </TextBlock>
+                </StackPanel>
+            </ui:CardExpander>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
